@@ -17,6 +17,13 @@ struct CountRow {
     c: Option<i64>,
 }
 
+#[derive(Debug, Deserialize)]
+struct MemoryStatsRow {
+    total_memories: Option<i64>,
+    global_active: Option<i64>,
+    pending_conflicts: Option<i64>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct HeartbeatRow {
     node: Option<String>,
@@ -67,17 +74,31 @@ async fn query_count(db: &D1Database, sql: &str) -> Result<i64, String> {
 }
 
 pub async fn fetch_radar_state(db: &D1Database) -> Result<Value, String> {
-    let total_memories = query_count(db, "SELECT COUNT(*) as c FROM memories").await?;
-    let global_active = query_count(
-        db,
-        "SELECT COUNT(*) as c FROM memories WHERE namespace='global' AND status='active'",
-    )
-    .await?;
-    let pending_conflicts = query_count(
-        db,
-        "SELECT COUNT(*) as c FROM memories WHERE status='pending_conflict'",
-    )
-    .await?;
+    // Collapse 3 separate full-table scans of `memories` into 1 conditional-aggregation query.
+    let mem_stats = db
+        .prepare(
+            "SELECT \
+               COUNT(*) AS total_memories, \
+               COALESCE(SUM(CASE WHEN namespace = 'global' AND status = 'active' THEN 1 ELSE 0 END), 0) AS global_active, \
+               COALESCE(SUM(CASE WHEN status = 'pending_conflict' THEN 1 ELSE 0 END), 0) AS pending_conflicts \
+             FROM memories",
+        )
+        .first::<MemoryStatsRow>(None)
+        .await
+        .map_err(|e| format!("D1 memories stats query failed: {e}"))?;
+    let total_memories = mem_stats
+        .as_ref()
+        .and_then(|r| r.total_memories)
+        .unwrap_or(0);
+    let global_active = mem_stats
+        .as_ref()
+        .and_then(|r| r.global_active)
+        .unwrap_or(0);
+    let pending_conflicts = mem_stats
+        .as_ref()
+        .and_then(|r| r.pending_conflicts)
+        .unwrap_or(0);
+
     let pending_cards =
         query_count(db, "SELECT COUNT(*) as c FROM quiz_cards WHERE status='pending'").await?;
     let saved_ideas = query_count(db, "SELECT COUNT(*) as c FROM content_ideas").await?;
@@ -168,7 +189,8 @@ pub async fn issue_device_token(
     let scopes_json = serde_json::to_string(&DEFAULT_DEVICE_SCOPES)
         .map_err(|e| format!("Scopes encode failed: {e}"))?;
     let token_hash = sha256_hex(raw_token);
-    let prefix = format!("{}...", &raw_token[..raw_token.len().min(12)]);
+    let prefix_chars: String = raw_token.chars().take(12).collect();
+    let prefix = format!("{prefix_chars}...");
 
     db.prepare(
         "INSERT INTO api_tokens (id, label, namespace, scopes_json, token_hash, token_prefix, revoked) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)",

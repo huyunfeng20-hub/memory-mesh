@@ -7,8 +7,9 @@ use serde_json::{json, Value};
 use worker::{event, Context, Env, Headers, Method, Request, Response, Result};
 
 use crate::auth::{
-    build_clear_set_cookie, build_session_set_cookie, generate_random_hex, sign_cookie,
-    timing_safe_eq, validate_namespace, verify_cookie_header, RADAR_COOKIE_MAX_AGE_SECS,
+    build_clear_set_cookie, build_session_set_cookie, generate_random_hex, percent_decode,
+    sign_cookie, timing_safe_eq, validate_namespace, verify_cookie_header,
+    RADAR_COOKIE_MAX_AGE_SECS,
 };
 
 const SERVICE_NAME: &str = "memory-mesh-radar";
@@ -44,6 +45,8 @@ fn cookie_secret(env: &Env) -> Option<String> {
 fn apply_security_and_cors_headers(headers: &Headers, is_json: bool) -> Result<()> {
     headers.set("Cache-Control", "no-store")?;
     headers.set("X-Content-Type-Options", "nosniff")?;
+    headers.set("X-Frame-Options", "DENY")?;
+    headers.set("Cross-Origin-Opener-Policy", "same-origin")?;
     headers.set("Referrer-Policy", "strict-origin-when-cross-origin")?;
     if is_json {
         headers.set("Access-Control-Allow-Origin", "*")?;
@@ -114,27 +117,6 @@ async fn read_json_body<T: for<'de> Deserialize<'de>>(
         return Err(BodyReadError::TooLarge);
     }
     serde_json::from_slice::<T>(&bytes).map_err(|_| BodyReadError::InvalidJson)
-}
-
-fn percent_decode_segment(input: &str) -> Option<String> {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            if i + 2 >= bytes.len() {
-                return None;
-            }
-            let hi = (bytes[i + 1] as char).to_digit(16)?;
-            let lo = (bytes[i + 2] as char).to_digit(16)?;
-            out.push(((hi << 4) | lo) as u8);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
 }
 
 #[event(fetch)]
@@ -338,7 +320,7 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
         if !is_authed(&req, &env) {
             return json_response(&json!({"ok": false, "error": "Unauthorized"}), 401, None);
         }
-        let Some(tid) = percent_decode_segment(raw_id).filter(|s| !s.trim().is_empty() && s.len() <= 128)
+        let Some(tid) = percent_decode(raw_id).filter(|s| !s.trim().is_empty() && s.len() <= 128)
         else {
             return json_response(&json!({"ok": false, "error": "Invalid token id"}), 400, None);
         };

@@ -29,7 +29,8 @@ pub fn sign_cookie(secret: &str, exp_ms: &str) -> Option<String> {
     Some(format!("{exp_ms}.{}", &sig[..32]))
 }
 
-fn percent_decode(input: &str) -> Option<String> {
+/// Strict UTF-8 percent-decoder shared across cookie verification and URL path segments.
+pub fn percent_decode(input: &str) -> Option<String> {
     let bytes = input.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -81,6 +82,10 @@ pub fn verify_cookie_header(cookie_header: &str, secret: &str, now_ms: i64) -> b
         return false;
     };
     if parts.next().is_some() {
+        return false;
+    }
+    // Reject non-canonical integer representations (e.g. "+2000...", "-1") before parsing.
+    if exp_str.is_empty() || !exp_str.bytes().all(|b| b.is_ascii_digit()) {
         return false;
     }
     let Ok(exp_ms) = exp_str.parse::<i64>() else {
@@ -211,6 +216,37 @@ mod tests {
         // Extra dot segment
         let extra = format!("sanyu_radar={signed}.extra");
         assert!(!verify_cookie_header(&extra, secret, 1_900_000_000_000));
+    }
+
+    #[test]
+    fn verify_cookie_rejects_non_canonical_exp() {
+        let secret = "test-cookie-secret";
+        let plus_signed = sign_cookie(secret, "+2000000000000").unwrap();
+        assert!(!verify_cookie_header(
+            &format!("sanyu_radar={plus_signed}"),
+            secret,
+            1_900_000_000_000
+        ));
+        let neg_signed = sign_cookie(secret, "-1").unwrap();
+        assert!(!verify_cookie_header(
+            &format!("sanyu_radar={neg_signed}"),
+            secret,
+            -10
+        ));
+        assert!(!verify_cookie_header(
+            "sanyu_radar=.abcdef",
+            secret,
+            1_900_000_000_000
+        ));
+    }
+
+    #[test]
+    fn percent_decode_handles_valid_and_invalid_sequences() {
+        assert_eq!(percent_decode("tok_123%2Dabc").as_deref(), Some("tok_123-abc"));
+        assert_eq!(percent_decode("plain").as_deref(), Some("plain"));
+        assert!(percent_decode("bad%2").is_none());
+        assert!(percent_decode("bad%ZZ").is_none());
+        assert!(percent_decode("%FF").is_none());
     }
 
     #[test]
