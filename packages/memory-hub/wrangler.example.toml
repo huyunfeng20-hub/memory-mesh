@@ -1,0 +1,4 @@
+# copy to wrangler.toml and fill your own values
+name = "memory-mesh-memory-hub"
+main = "src/lib.rs"
+compatibility_date = "2026-01-01"

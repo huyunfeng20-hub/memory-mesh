@@ -1,0 +1,7 @@
+.dev.vars
+.env
+state.db
+*.log
+archive/
+node_modules/
+target/

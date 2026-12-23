@@ -1,0 +1,28 @@
+[package]
+name = "jiangwei-content-mcp-hub-rust"
+version = "0.1.0"
+edition = "2021"
+description = "Jiangwei Content MCP Hub (mp.memory-mesh.example.com) Rust Worker - Phase 3 Batch 1"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+worker = { version = "=0.7.4", features = ["d1"] }
+wasm-bindgen = "0.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+hex = "0.4"
+subtle = "2.6"
+url = "2.5"
+js-sys = "0.3"
+
+# Workaround for worker-macros 0.7.5 missing `full` feature on syn 2.x (host-only, zero wasm impact)
+[build-dependencies]
+syn = { version = "2", features = ["full"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
