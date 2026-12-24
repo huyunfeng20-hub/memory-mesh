@@ -7,8 +7,9 @@ use serde_json::{json, Value};
 use worker::{event, Context, Env, Headers, Method, Request, Response, Result};
 
 use crate::auth::{
-    build_clear_set_cookie, build_session_set_cookie, generate_random_hex, sign_cookie,
-    timing_safe_eq, validate_namespace, verify_cookie_header, RADAR_COOKIE_MAX_AGE_SECS,
+    build_clear_set_cookie, build_session_set_cookie, generate_random_hex, percent_decode,
+    sign_cookie, timing_safe_eq, validate_namespace, verify_cookie_header,
+    RADAR_COOKIE_MAX_AGE_SECS,
 };
 
 const SERVICE_NAME: &str = "memory-mesh-radar";
@@ -44,6 +45,8 @@ fn cookie_secret(env: &Env) -> Option<String> {
 fn apply_security_and_cors_headers(headers: &Headers, is_json: bool) -> Result<()> {
     headers.set("Cache-Control", "no-store")?;
     headers.set("X-Content-Type-Options", "nosniff")?;
+    headers.set("X-Frame-Options", "DENY")?;
+    headers.set("Cross-Origin-Opener-Policy", "same-origin")?;
     headers.set("Referrer-Policy", "strict-origin-when-cross-origin")?;
     if is_json {
         headers.set("Access-Control-Allow-Origin", "*")?;
@@ -88,7 +91,12 @@ fn is_authed(req: &Request, env: &Env) -> bool {
     let Some(secret) = cookie_secret(env) else {
         return false;
     };
-    let cookie_header = req.headers().get("Cookie").ok().flatten().unwrap_or_default();
+    let cookie_header = req
+        .headers()
+        .get("Cookie")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
     let now_ms = js_sys::Date::now() as i64;
     verify_cookie_header(&cookie_header, &secret, now_ms)
 }
@@ -114,27 +122,6 @@ async fn read_json_body<T: for<'de> Deserialize<'de>>(
         return Err(BodyReadError::TooLarge);
     }
     serde_json::from_slice::<T>(&bytes).map_err(|_| BodyReadError::InvalidJson)
-}
-
-fn percent_decode_segment(input: &str) -> Option<String> {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            if i + 2 >= bytes.len() {
-                return None;
-            }
-            let hi = (bytes[i + 1] as char).to_digit(16)?;
-            let lo = (bytes[i + 2] as char).to_digit(16)?;
-            out.push(((hi << 4) | lo) as u8);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
 }
 
 #[event(fetch)]
@@ -187,7 +174,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
         let body: LoginRequest = match read_json_body(&mut req, MAX_JSON_BODY_BYTES).await {
             Ok(v) => v,
             Err(BodyReadError::TooLarge) => {
-                return json_response(&json!({"ok": false, "error": "Payload Too Large"}), 413, None)
+                return json_response(
+                    &json!({"ok": false, "error": "Payload Too Large"}),
+                    413,
+                    None,
+                )
             }
             Err(BodyReadError::InvalidJson) => {
                 return json_response(&json!({"ok": false, "error": "Invalid JSON"}), 400, None)
@@ -197,7 +188,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
             return json_response(&json!({"ok": false, "error": "Unauthorized"}), 401, None);
         };
         if !timing_safe_eq(&body.password, &admin_pw) {
-            return json_response(&json!({"ok": false, "error": "Invalid password"}), 401, None);
+            return json_response(
+                &json!({"ok": false, "error": "Invalid password"}),
+                401,
+                None,
+            );
         }
         let Some(secret) = cookie_secret(&env) else {
             return json_response(
@@ -226,11 +221,7 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
         if method != Method::Post {
             return plain_response("Method Not Allowed", 405);
         }
-        return json_response(
-            &json!({"ok": true}),
-            200,
-            Some(&build_clear_set_cookie()),
-        );
+        return json_response(&json!({"ok": true}), 200, Some(&build_clear_set_cookie()));
     }
 
     // GET /api/radar/state
@@ -255,7 +246,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
             Ok(state) => json_response(&state, 200, None),
             Err(err) => {
                 worker::console_error!("radar state query failed: {}", err);
-                json_response(&json!({"ok": false, "error": "Database query failed"}), 500, None)
+                json_response(
+                    &json!({"ok": false, "error": "Database query failed"}),
+                    500,
+                    None,
+                )
             }
         };
     }
@@ -271,7 +266,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
         let body: IssueTokenRequest = match read_json_body(&mut req, MAX_JSON_BODY_BYTES).await {
             Ok(v) => v,
             Err(BodyReadError::TooLarge) => {
-                return json_response(&json!({"ok": false, "error": "Payload Too Large"}), 413, None)
+                return json_response(
+                    &json!({"ok": false, "error": "Payload Too Large"}),
+                    413,
+                    None,
+                )
             }
             Err(BodyReadError::InvalidJson) => {
                 return json_response(&json!({"ok": false, "error": "Invalid JSON"}), 400, None)
@@ -325,7 +324,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
             ),
             Err(err) => {
                 worker::console_error!("issue token failed: {}", err);
-                json_response(&json!({"ok": false, "error": "Failed to issue token"}), 500, None)
+                json_response(
+                    &json!({"ok": false, "error": "Failed to issue token"}),
+                    500,
+                    None,
+                )
             }
         };
     }
@@ -338,9 +341,13 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
         if !is_authed(&req, &env) {
             return json_response(&json!({"ok": false, "error": "Unauthorized"}), 401, None);
         }
-        let Some(tid) = percent_decode_segment(raw_id).filter(|s| !s.trim().is_empty() && s.len() <= 128)
+        let Some(tid) = percent_decode(raw_id).filter(|s| !s.trim().is_empty() && s.len() <= 128)
         else {
-            return json_response(&json!({"ok": false, "error": "Invalid token id"}), 400, None);
+            return json_response(
+                &json!({"ok": false, "error": "Invalid token id"}),
+                400,
+                None,
+            );
         };
         let db = match env.d1("MEM_DB") {
             Ok(db) => db,
@@ -356,7 +363,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
             Ok(()) => json_response(&json!({"ok": true, "revoked": tid}), 200, None),
             Err(err) => {
                 worker::console_error!("revoke token failed: {}", err);
-                json_response(&json!({"ok": false, "error": "Failed to revoke token"}), 500, None)
+                json_response(
+                    &json!({"ok": false, "error": "Failed to revoke token"}),
+                    500,
+                    None,
+                )
             }
         };
     }
