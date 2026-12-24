@@ -91,7 +91,12 @@ fn is_authed(req: &Request, env: &Env) -> bool {
     let Some(secret) = cookie_secret(env) else {
         return false;
     };
-    let cookie_header = req.headers().get("Cookie").ok().flatten().unwrap_or_default();
+    let cookie_header = req
+        .headers()
+        .get("Cookie")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
     let now_ms = js_sys::Date::now() as i64;
     verify_cookie_header(&cookie_header, &secret, now_ms)
 }
@@ -169,7 +174,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
         let body: LoginRequest = match read_json_body(&mut req, MAX_JSON_BODY_BYTES).await {
             Ok(v) => v,
             Err(BodyReadError::TooLarge) => {
-                return json_response(&json!({"ok": false, "error": "Payload Too Large"}), 413, None)
+                return json_response(
+                    &json!({"ok": false, "error": "Payload Too Large"}),
+                    413,
+                    None,
+                )
             }
             Err(BodyReadError::InvalidJson) => {
                 return json_response(&json!({"ok": false, "error": "Invalid JSON"}), 400, None)
@@ -179,7 +188,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
             return json_response(&json!({"ok": false, "error": "Unauthorized"}), 401, None);
         };
         if !timing_safe_eq(&body.password, &admin_pw) {
-            return json_response(&json!({"ok": false, "error": "Invalid password"}), 401, None);
+            return json_response(
+                &json!({"ok": false, "error": "Invalid password"}),
+                401,
+                None,
+            );
         }
         let Some(secret) = cookie_secret(&env) else {
             return json_response(
@@ -208,11 +221,7 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
         if method != Method::Post {
             return plain_response("Method Not Allowed", 405);
         }
-        return json_response(
-            &json!({"ok": true}),
-            200,
-            Some(&build_clear_set_cookie()),
-        );
+        return json_response(&json!({"ok": true}), 200, Some(&build_clear_set_cookie()));
     }
 
     // GET /api/radar/state
@@ -237,7 +246,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
             Ok(state) => json_response(&state, 200, None),
             Err(err) => {
                 worker::console_error!("radar state query failed: {}", err);
-                json_response(&json!({"ok": false, "error": "Database query failed"}), 500, None)
+                json_response(
+                    &json!({"ok": false, "error": "Database query failed"}),
+                    500,
+                    None,
+                )
             }
         };
     }
@@ -253,7 +266,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
         let body: IssueTokenRequest = match read_json_body(&mut req, MAX_JSON_BODY_BYTES).await {
             Ok(v) => v,
             Err(BodyReadError::TooLarge) => {
-                return json_response(&json!({"ok": false, "error": "Payload Too Large"}), 413, None)
+                return json_response(
+                    &json!({"ok": false, "error": "Payload Too Large"}),
+                    413,
+                    None,
+                )
             }
             Err(BodyReadError::InvalidJson) => {
                 return json_response(&json!({"ok": false, "error": "Invalid JSON"}), 400, None)
@@ -307,7 +324,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
             ),
             Err(err) => {
                 worker::console_error!("issue token failed: {}", err);
-                json_response(&json!({"ok": false, "error": "Failed to issue token"}), 500, None)
+                json_response(
+                    &json!({"ok": false, "error": "Failed to issue token"}),
+                    500,
+                    None,
+                )
             }
         };
     }
@@ -322,7 +343,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
         }
         let Some(tid) = percent_decode(raw_id).filter(|s| !s.trim().is_empty() && s.len() <= 128)
         else {
-            return json_response(&json!({"ok": false, "error": "Invalid token id"}), 400, None);
+            return json_response(
+                &json!({"ok": false, "error": "Invalid token id"}),
+                400,
+                None,
+            );
         };
         let db = match env.d1("MEM_DB") {
             Ok(db) => db,
@@ -338,7 +363,11 @@ async fn fetch(mut req: Request, env: Env, _ctx: Context) -> Result<Response> {
             Ok(()) => json_response(&json!({"ok": true, "revoked": tid}), 200, None),
             Err(err) => {
                 worker::console_error!("revoke token failed: {}", err);
-                json_response(&json!({"ok": false, "error": "Failed to revoke token"}), 500, None)
+                json_response(
+                    &json!({"ok": false, "error": "Failed to revoke token"}),
+                    500,
+                    None,
+                )
             }
         };
     }

@@ -242,7 +242,10 @@ mod tests {
 
     #[test]
     fn percent_decode_handles_valid_and_invalid_sequences() {
-        assert_eq!(percent_decode("tok_123%2Dabc").as_deref(), Some("tok_123-abc"));
+        assert_eq!(
+            percent_decode("tok_123%2Dabc").as_deref(),
+            Some("tok_123-abc")
+        );
         assert_eq!(percent_decode("plain").as_deref(), Some("plain"));
         assert!(percent_decode("bad%2").is_none());
         assert!(percent_decode("bad%ZZ").is_none());

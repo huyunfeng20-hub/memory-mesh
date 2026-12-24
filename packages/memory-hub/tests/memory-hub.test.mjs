@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleHubRequest, redactSecrets, fetchWithTimeout } from "../worker/memory-hub.js";
-import { evaluatePool, selectCompute, nextResetMs, COMPUTE_POOLS } from "../worker/brain-ops.js";
-import { extractOtp, maskOtpInBody, normalizeReceivedAt } from "../worker/sms.js";
+import { handleHubRequest, redactSecrets, fetchWithTimeout } from "../memory-hub.js";
+import { evaluatePool, selectCompute, nextResetMs, COMPUTE_POOLS } from "../brain-ops.js";
+import { extractOtp, maskOtpInBody, normalizeReceivedAt } from "../sms.js";
 
 async function sha256Hex(str) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(str)));
@@ -568,7 +568,7 @@ async function callMcp(env, token, body) {
 test("skill hosting: Bearer auth, discovery, original Markdown, and unknown name", async () => {
   const env = await makeEnv();
   const token = "slm_ciro_secret_token_003";
-  const name = "crland-commercial-plan-ppt";
+  const name = "example-skill";
   const request = (method, params) => ({ jsonrpc: "2.0", id: 1, method, params });
   const call = (tool, args, bearer = token) =>
     callMcp(env, bearer, request("tools/call", { name: tool, arguments: args }));
@@ -591,8 +591,8 @@ test("skill hosting: Bearer auth, discovery, original Markdown, and unknown name
   const [{ type, text: markdown }] = fetched.json.result.content;
   assert.equal(type, "text");
   assert.ok(markdown.startsWith(`---\nname: ${name}\ndescription: ${metadata.description}\n---\n`));
-  assert.equal(new TextEncoder().encode(markdown).length, 22210);
-  assert.equal(await sha256Hex(markdown), "45e4a5ef4673a637196b81b03c532692880f673814c7c73af45cb535f5e1db6c");
+  assert.equal(new TextEncoder().encode(markdown).length, 156);
+  assert.equal(await sha256Hex(markdown), "a0e28336a6728e4e94c5660ed8b4560003abc9b1b13723611e8461a85b5527cf");
 
   const missing = await call("get_skill", { name: "__proto__" });
   assert.equal(missing.status, 200);

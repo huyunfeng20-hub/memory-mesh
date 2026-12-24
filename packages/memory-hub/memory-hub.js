@@ -1651,8 +1651,8 @@ async function handleMcp(request, env, url) {
             radar: "https://memory-mesh.example.com/radar",
           },
           namespaces: {
-            node-a: { role: "local primary node", wakeup_email: "yunbot@agent.qq.com" },
-            surface: { role: "fixed-env collab & publisher", wakeup_email: "huxiaobao@agent.qq.com" },
+            "node-a": { role: "local primary node", wakeup_email: "node-a@example.com" },
+            surface: { role: "fixed-env collab & publisher", wakeup_email: "surface@example.com" },
             cloud: { role: "ephemeral cloud session" },
             gemini: { role: "Gemini web connector (OAuth 2.1, isolated namespace)" },
           },

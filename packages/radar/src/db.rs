@@ -99,8 +99,11 @@ pub async fn fetch_radar_state(db: &D1Database) -> Result<Value, String> {
         .and_then(|r| r.pending_conflicts)
         .unwrap_or(0);
 
-    let pending_cards =
-        query_count(db, "SELECT COUNT(*) as c FROM quiz_cards WHERE status='pending'").await?;
+    let pending_cards = query_count(
+        db,
+        "SELECT COUNT(*) as c FROM quiz_cards WHERE status='pending'",
+    )
+    .await?;
     let saved_ideas = query_count(db, "SELECT COUNT(*) as c FROM content_ideas").await?;
 
     let heartbeats: Vec<HeartbeatRow> = db
@@ -208,7 +211,14 @@ pub async fn issue_device_token(
     .await
     .map_err(|e| format!("D1 token insert failed: {e}"))?;
 
-    let _ = log_audit(db, "radar_admin", ns, "token:issue", &format!("label={label}")).await;
+    let _ = log_audit(
+        db,
+        "radar_admin",
+        ns,
+        "token:issue",
+        &format!("label={label}"),
+    )
+    .await;
     Ok(tid)
 }
 
