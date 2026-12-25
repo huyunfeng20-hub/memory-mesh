@@ -23,15 +23,15 @@
 
 ### 1. 解压并安装依赖
 ```bash
-unzip jiangwei-content-mcp-hub.zip -d ~/jiangwei-content-mcp-hub
-cd ~/jiangwei-content-mcp-hub
+unzip mp-publisher.zip -d ~/mp-publisher
+cd ~/mp-publisher
 npm install
 npm test
 ```
 
 ### 2. 创建 Cloudflare KV 命名空间并填入 ID
 ```bash
-npx wrangler whoami   # 确认 account_id 为 b25c8891f8519a12439b8c30688498f8
+npx wrangler whoami   # 确认 account_id 为 <YOUR_CLOUDFLARE_ACCOUNT_ID>
 npx wrangler kv namespace create CONTENT_HUB
 ```
 将命令行返回的 `id` 替换到 `wrangler.jsonc` 中的 `REPLACE_WITH_YOUR_KV_NAMESPACE_ID`。
@@ -39,9 +39,9 @@ npx wrangler kv namespace create CONTENT_HUB
 ### 3. 写入 Cloudflare Secrets（绝不写入代码或 Git）
 ```bash
 npx wrangler secret put MCP_ACCESS_TOKEN       # 自行生成高强度随机串，供各 Agent 接入
-npx wrangler secret put WECHAT_APP_ID          # wx9d7b72960804078f
-npx wrangler secret put WECHAT_APP_SECRET      # 今晚轮换后的新 AppSecret
-npx wrangler secret put SILICONFLOW_API_KEY    # 硅基流动 FLUX 生图密钥（可选）
+npx wrangler secret put WECHAT_APP_ID          # <YOUR_WECHAT_APP_ID>
+npx wrangler secret put WECHAT_APP_SECRET      # <YOUR_WECHAT_APP_SECRET>
+npx wrangler secret put SILICONFLOW_API_KEY    # 硅基流动生图密钥（可选）
 npx wrangler secret put IMA_CLIENT_ID          # IMA 凭证（可选）
 npx wrangler secret put IMA_API_KEY            # IMA 凭证（可选）
 # 若有固定出口 IP 的微信 API 代理，再配置：
@@ -60,7 +60,7 @@ npx wrangler deploy
 ```json
 {
   "mcpServers": {
-    "jiangwei-content-hub": {
+    "mp-publisher": {
       "url": "https://<你的Worker域名>/mcp",
       "headers": {
         "Authorization": "Bearer <你的 MCP_ACCESS_TOKEN>"
@@ -71,5 +71,5 @@ npx wrangler deploy
 ```
 
 ## 关于微信 IP 白名单的长期闭环
-- **推荐零成本方案**：各 Agent 通过本 MCP 写稿并调用 `save_draft_job` 存入 Cloudflare KV；你本地固定 IP 的麒麟主控机或 Surface 定时运行 `scripts/local_agent_pull_and_push.py`（或浏览器 MCP）拉取 `pending` 任务推送草稿箱并回写 `published`。
+- **推荐零成本方案**：各 Agent 通过本 MCP 写稿并调用 `save_draft_job` 存入 Cloudflare KV；你本地固定 IP 的主控机定时运行 `scripts/local_agent_pull_and_push.py`（或浏览器 MCP）拉取 `pending` 任务推送草稿箱并回写 `published`。
 - **纯云端方案**：在轻量固定 IP 节点部署极简微信反向代理，并将地址写入 Cloudflare Secret `WECHAT_PROXY_URL`，即可由 Worker 直接推草稿箱。
