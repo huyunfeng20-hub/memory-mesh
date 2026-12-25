@@ -1,4 +1,14 @@
-# copy to wrangler.toml and fill your own values
+# Copy to wrangler.toml and fill in your own Cloudflare resource IDs
 name = "memory-mesh-memory-hub"
-main = "src/lib.rs"
+main = "memory-hub.js"
 compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "MEM_DB"
+database_name = "memory-mesh-db"
+database_id = "<YOUR_D1_DATABASE_ID>"
+
+# Optional: R2 vault bucket for markdown/knowledge sync
+# [[r2_buckets]]
+# binding = "VAULT_R2"
+# bucket_name = "obsidian-memory-vault"
