@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
 import { handleHubRequest, redactSecrets, fetchWithTimeout } from "../memory-hub.js";
 import { evaluatePool, selectCompute, nextResetMs, COMPUTE_POOLS } from "../brain-ops.js";
 import { extractOtp, maskOtpInBody, normalizeReceivedAt } from "../sms.js";
@@ -544,7 +546,7 @@ async function makeEnv() {
     HUB_ADMIN_PASSWORD: "super-strong-admin-password",
     HUB_COOKIE_SECRET: "super-strong-cookie-secret",
     HUB_INGEST_SECRET: "super-strong-ingest-secret",
-    GITHUB_PAT: "github_pat_1234567890abcdef1234567890",
+    GITHUB_PAT: "test-pat-placeholder",
     CF_MAIN_API_TOKEN: "cfat_1234567890abcdef1234567890",
     CF_MAIN_ACCOUNT_ID: "acct-main-12345",
   };
@@ -1905,7 +1907,7 @@ test("oauth: discovery endpoints are complete, /mcp 401 advertises resource_meta
   const guideResp = await callHub(env, "https://memory-mesh.example.com/mcp", { method: "GET" });
   assert.equal(guideResp.status, 200);
   const guide = await guideResp.text();
-  assert.equal(guide.includes("ddde5833-2869-4fb2-8ecd-3b2dd8eb9ee1"), false);
+  assert.equal(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(guide), false);
   assert.ok(guide.includes("{database_id}"));
 });
 

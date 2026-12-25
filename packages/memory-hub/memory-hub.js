@@ -1789,7 +1789,7 @@ async function handleMcp(request, env, url) {
           device: ns,
           mcp_endpoint: "https://memory-mesh.example.com/mcp",
           r2_bucket: "obsidian-memory-vault",
-          r2_endpoint: "https://b25c8891f8519a12439b8c30688498f8.r2.cloudflarestorage.com",
+          r2_endpoint: env.R2_ENDPOINT || "https://<YOUR_CLOUDFLARE_ACCOUNT_ID>.r2.cloudflarestorage.com",
           r2_region: "auto",
           ignore_paths: ["_Private/", ".trash/"],
           sync_interval_minutes: 10,
