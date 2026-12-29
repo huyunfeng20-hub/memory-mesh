@@ -2455,3 +2455,105 @@ test("sms: tools visible only to sms:read/curator/gemini-oauth; recent+search ma
     "audit logs must never contain OTP codes"
   );
 });
+
+test("auth: all write endpoints enforce auth, reject spoofed Origin, fail-closed, and keep public discovery open", async () => {
+  const env = await makeEnv();
+  env.HUB_INGEST_SECRET = "ingest_secret_test_123";
+  env.HUB_ADMIN_PASSWORD = "admin_password_test_123";
+  env.HUB_COOKIE_SECRET = "cookie_secret_test_123";
+
+  const writeTargets = [
+    ["POST", "/api/memory/ingest", { statement: "unauthed" }],
+    ["POST", "/api/memory/consolidate", {}],
+    ["POST", "/api/learning/seed", { title: "t", summary: "s" }],
+    ["POST", "/api/sms/inbound", { from: "10086", body: "hi" }],
+    ["POST", "/api/radar/tokens", { label: "x", namespace: "custom1" }],
+    ["DELETE", "/api/radar/tokens/tok_nonexistent", null],
+    ["POST", "/api/play/answer", { card_id: "c1", choice_index: 0 }],
+    ["POST", "/api/play/idea", { title: "t", note: "n" }],
+  ];
+
+  // 1. Unauthenticated & spoofed Origin must both be rejected with 401
+  for (const [method, path, body] of writeTargets) {
+    for (const origin of [null, "https://evil.example.com", "https://memory-mesh.example.com"]) {
+      const headers = { "Content-Type": "application/json" };
+      if (origin) headers.Origin = origin;
+      const resp = await callHub(env, `https://memory-mesh.example.com${path}`, {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      assert.equal(resp.status, 401, `expected 401 for ${method} ${path} (origin=${origin})`);
+    }
+  }
+
+  // 2. Fail-closed when secrets are unset
+  const noSecretEnv = await makeEnv();
+  noSecretEnv.HUB_INGEST_SECRET = "";
+  noSecretEnv.HUB_ADMIN_PASSWORD = "";
+  noSecretEnv.HUB_COOKIE_SECRET = "";
+  const noSecIngest = await callHub(noSecretEnv, "https://memory-mesh.example.com/api/memory/ingest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Ingest-Secret": "" },
+    body: JSON.stringify({ statement: "fail-closed" }),
+  });
+  assert.equal(noSecIngest.status, 401);
+
+  // 3. Valid credentials can write
+  const okIngest = await callHub(env, "https://memory-mesh.example.com/api/memory/ingest", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Ingest-Secret": "ingest_secret_test_123" },
+    body: JSON.stringify({ namespace: "cloud", statement: "authed ingest fact" }),
+  });
+  assert.equal(okIngest.status, 200);
+  assert.equal((await okIngest.json()).created, 1);
+
+  const okSeed = await callHub(env, "https://memory-mesh.example.com/api/learning/seed", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Ingest-Secret": "ingest_secret_test_123" },
+    body: JSON.stringify({ title: "Seed Title", summary: "Seed Summary" }),
+  });
+  assert.equal(okSeed.status, 200);
+  assert.equal((await okSeed.json()).added, 1);
+
+  const loginResp = await callHub(env, "https://memory-mesh.example.com/api/radar/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: "admin_password_test_123" }),
+  });
+  assert.equal(loginResp.status, 200);
+  const cookie = (loginResp.headers.get("Set-Cookie") || "").split(";")[0];
+  assert.ok(cookie.startsWith("sanyu_radar="));
+
+  const issueResp = await callHub(env, "https://memory-mesh.example.com/api/radar/tokens", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ label: "test-dev", namespace: "devnode" }),
+  });
+  assert.equal(issueResp.status, 200);
+  const issued = await issueResp.json();
+  assert.equal(issued.ok, true);
+
+  const revokeResp = await callHub(env, `https://memory-mesh.example.com/api/radar/tokens/${issued.id}`, {
+    method: "DELETE",
+    headers: { Cookie: cookie },
+  });
+  assert.equal(revokeResp.status, 200);
+
+  const ideaResp = await callHub(env, "https://memory-mesh.example.com/api/play/idea", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookie },
+    body: JSON.stringify({ title: "Idea", note: "Note" }),
+  });
+  assert.equal(ideaResp.status, 200);
+
+  // 4. Public discovery/guide endpoints remain reachable
+  for (const pubPath of [
+    "/.well-known/oauth-authorization-server",
+    "/.well-known/oauth-protected-resource",
+    "/llms.txt",
+  ]) {
+    const pubResp = await callHub(env, `https://memory-mesh.example.com${pubPath}`, { method: "GET" });
+    assert.equal(pubResp.status, 200, `expected 200 for public ${pubPath}`);
+  }
+});
